@@ -1,7 +1,7 @@
 {
   "name": "Caramelo Quiz 4",
   "short_name": "Caramelo Quiz 4",
-  "description": "50 perguntas no bairro do Caramelo.",
+  "description": "50 enigmas no bairro do Caramelo.",
   "lang": "pt-BR",
   "start_url": "./",
   "scope": "./",
