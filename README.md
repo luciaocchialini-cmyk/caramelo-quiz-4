@@ -2,7 +2,7 @@
 
 # Caramelo Quiz 4
 
-Bairro do Caramelo: 50 perguntas, em português e inglês. Da pergunta 10 em diante fica muito mais difícil. No final, o Rodrigo vira amigo. Funciona no navegador e pode ser instalado na tela inicial.
+Bairro do Caramelo: 50 enigmas em 5 ruas, em português e inglês. Cada rua dá uma pista para a última pergunta. No final, o Rodrigo vira amigo. Funciona no navegador e pode ser instalado na tela inicial.
 
 - **Clássico:** errou, volta para a pergunta 1.
 - **Tranquilo:** 3 vidas.

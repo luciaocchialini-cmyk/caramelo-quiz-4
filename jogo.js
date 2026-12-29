@@ -88,6 +88,10 @@ function mostra() {
   j.classList.remove('escuro', 'chuva', 'espelhado'); d.classList.remove('saiu'); j.onpointerdown = j.onpointermove = null;
   d.onpointerdown = d.onpointerup = d.onpointercancel = null; d.onclick = carinho;
   $('num').textContent = r.i + 1;
+  $('jogo').dataset.tipo = p.tipo || (p.painel && (p.avesso || p.painel.length > 3) ? 'painel' : '');
+  const pistas = PERGUNTAS.slice(0, r.i).map(x => x.pista).filter(Boolean);
+  $('rua').textContent = (ingles() ? EN.ruas : RUAS)[Math.floor(r.i / 10)];
+  $('pistas').textContent = pistas.length ? T`Pistas:` + ' ' + pistas.join(' ') : '';
   $('prog').style.width = r.i / TOTAL * 100 + '%';
   $('fala').textContent = '';
   $('jogo').classList.toggle('virado', p.tipo === 'virado');
@@ -109,6 +113,11 @@ function mostra() {
     return b;
   }));
   if (p.arte) { palco('<div class="arte"></div>').firstChild.innerHTML = artes(p.arte); }
+  if (p.painel) {
+    const c = palco('<div class="painel"></div>').firstChild;
+    c.classList.toggle('avesso', !!p.avesso); c.dataset.linhas = p.painel.length;
+    c.innerHTML = p.painel.map(l => `<div>${l.map(x => x[0] === '#' ? desenho(x.slice(1)) : `<span>${x}</span>`).join('')}</div>`).join('');
+  }
   $('cron').hidden = true;
   if (p.seg) prazo(p.seg);
   brinca(p, [...$('rs').children]);
@@ -496,6 +505,206 @@ function brinca(p, bs) {
     };
   }
   /* ===== Bairro: novidades da edição 4 ===== */
+  const seta = d => `<svg class="seta" viewBox="0 0 40 40" style="rotate:${{ '^': -90, v: 90, '<': 180, '>': 0 }[d]}deg" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20H32M22 9L33 20L22 31"/></svg>`;
+  const botao = (txt, f, classe = '') => { const b = document.createElement('button'); b.className = classe; b.innerHTML = txt; b.onclick = () => { if (!preso) f(b); }; return b; };
+  if (p.tipo === 'anagrama') { // toca em duas letras para trocar de lugar
+    $('rs').hidden = true;
+    const c = palco(`<div class="arte peq">${p.arte ? artes(p.arte) : ''}</div><div class="letras"></div>`).querySelector('.letras');
+    let um = null;
+    [...p.inicio].forEach(l => c.append(botao(l, b => {
+      somTec();
+      if (!um) { um = b; b.classList.add('pega'); return; }
+      um.classList.remove('pega');
+      [um.textContent, b.textContent] = [b.textContent, um.textContent]; um = null;
+      if (c.textContent === p.palavra) { c.classList.add('ok'); certo(); }
+    })));
+  }
+  if (p.tipo === 'diferencas') {
+    $('rs').hidden = true;
+    const itens = ['pao', 'ovo', 'gato', 'pipa', 'sol', 'flor', 'bola', 'galinha', 'caracol', 'linguica', 'lixeira', 'sino'], T4 = 20;
+    const cima = [...Array(T4)].map(() => itens[Math.floor(Math.random() * itens.length)]), troca = mistura([...Array(T4).keys()]).slice(0, p.n);
+    const baixo = cima.map((x, k) => troca.includes(k) ? itens[(itens.indexOf(x) + 1 + Math.floor(Math.random() * 10)) % 12] : x);
+    const c = palco(`<div class="vitrine">${cima.map(x => `<span>${desenho(x)}</span>`).join('')}</div><div class="vitrine baixo"></div>`).querySelector('.baixo');
+    baixo.forEach((x, k) => {
+      const b = botao(desenho(x), () => {
+        if (b.classList.contains('achou')) return;
+        if (!troca.includes(k)) return errado(null, p.z[0]);
+        b.classList.add('achou'); somTec(); $('fala').textContent = T`Achou ${++passo} de ${p.n}`;
+        if (passo === p.n) certo();
+      });
+      if (troca.includes(k)) b.dataset.alvo = '1';
+      c.append(b);
+    });
+  }
+  if (p.tipo === 'elevador') {
+    $('rs').hidden = true;
+    let andar = 0;
+    const c = palco(`<div class="predio">${[...Array(11)].map((_, k) => `<span class="${10 - k === p.alvo ? 'meta' : ''}">${10 - k}</span>`).join('')}<i>${desenho('cachorro')}</i></div><div class="ops"></div>`), i = c.querySelector('i');
+    const poeE = () => { i.style.bottom = andar * 100 / 11 + '%'; c.dataset.andar = andar; };
+    poeE();
+    p.ops.forEach(o => c.querySelector('.ops').append(botao(o > 0 ? T`Sobe ${o}` : T`Desce ${-o}`, () => {
+      const n = andar + o;
+      if (n < 0 || n > 10) { $('fala').textContent = T`Fim da rua!`; return; }
+      andar = n; poeE(); toca([[300 + n * 50, 300 + n * 50, .1]]); $('fala').textContent = `${++passo} / ${p.max}`;
+      if (andar === p.alvo) certo(); else if (passo >= p.max) errado(null, p.z[0]);
+    }, 'placa')));
+  }
+  if (p.tipo === 'fios4') {
+    const cor = ['#e3342f', '#2563c9', '#ffd21f', '#2f9e4f'], X = k => 38 + k * 75, ord = p.no ? [[250, 40, 190, 115], [60, 260, 120, 230], [30, 200, 270, 90]] : [[200, 60, 270, 110], [120, 250, 40, 190]];
+    const linha = k => { // passa por pontos do meio para enroscar
+      const pts = [[X(k), 58], ...ord.map((o, n) => [o[k], 58 + (n + 1) * 130 / (ord.length + 1)]), [X(p.perm[k]), 188]];
+      return pts.slice(1).reduce((s, q, n) => { const a = pts[n], m = (a[1] + q[1]) / 2; return `${s}C${a[0]} ${m} ${q[0]} ${m} ${q[0]} ${q[1]}`; }, `M${pts[0]}`);
+    };
+    palco(`<svg class="novelo" viewBox="0 0 300 226" fill="none" stroke="#000" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">${cor.map((_, k) => `<path d="${linha(k)}"/>`).join('')}${cor.map((f, k) => `<path d="M${X(k)} 4l22 27l-22 27l-22 -27z" fill="${f}" stroke-width="4.5"/><path d="M${X(k)} 4v54M${X(k) - 22} 31h44" stroke-width="2.5"/><circle cx="${X(k)}" cy="204" r="18" fill="#f6dfae" stroke-width="4.5"/><text x="${X(k)}" y="213" text-anchor="middle" fill="#000" stroke="none" font-size="26">${k + 1}</text>`).join('')}</svg>`);
+  }
+  if (p.tipo === 'setas') {
+    const alvos = p.a.map(x => x.slice(1));
+    palco(`<div class="setas" style="--c:${p.grade[0].length}">${p.grade.map((l, y) => [...l].map((x, k) => `<span class="${y + k ? '' : 'ini'}">${/\d/.test(x) ? desenho(alvos[x - 1]) : seta(x)}${y + k ? '' : `<em>${desenho('cachorro')}</em>`}</span>`).join('')).join('')}</div>`);
+  }
+  if (p.tipo === 'luzes') {
+    $('rs').hidden = true;
+    const c = palco('<div class="luzes"></div>').firstChild, on = Array(9).fill(true);
+    const vira = k => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([a, b]) => { const x = k % 3 + a, y = Math.floor(k / 3) + b; if (x >= 0 && x < 3 && y >= 0 && y < 3) on[y * 3 + x] = !on[y * 3 + x]; });
+    p.toques.forEach(vira);
+    const pinta = () => [...c.children].forEach((b, k) => b.classList.toggle('acesa', on[k]));
+    on.forEach((_, k) => { const b = botao('', () => { vira(k); pinta(); somTec(); if (on.every(Boolean)) certo(); }); b.setAttribute('aria-label', T`Janela`); c.append(b); });
+    pinta();
+  }
+  if (p.tipo === 'cacapalavra') {
+    $('rs').hidden = true;
+    const C = 8, w = p.palavra, D8 = [[1, 0], [0, 1], [1, 1], [-1, 1], [-1, 0], [0, -1], [-1, -1], [1, -1]];
+    let g, pontas;
+    const acha = () => { const r = []; for (let k = 0; k < C * C; k++) for (const [a, b] of D8) { const cel = [...w].map((_, n) => [k % C + a * n, Math.floor(k / C) + b * n]); if (cel.every(([x, y], n) => x >= 0 && y >= 0 && x < C && y < C && g[y * C + x] === w[n])) r.push([k, cel[w.length - 1][1] * C + cel[w.length - 1][0]]); } return r; };
+    do { // sorteia até a palavra aparecer uma única vez
+      g = [...Array(C * C)].map(() => w[Math.floor(Math.random() * w.length)]);
+      for (let n = 0; n < 200 && acha().length; n++) acha().forEach(([k]) => g[k] = w[Math.floor(Math.random() * w.length)]);
+      const [a, b] = D8[Math.floor(Math.random() * 4)], x = a < 0 ? w.length - 1 + Math.floor(Math.random() * (C - w.length + 1)) : Math.floor(Math.random() * (a ? C - w.length + 1 : C)), y = Math.floor(Math.random() * (b ? C - w.length + 1 : C));
+      [...w].forEach((l, n) => g[(y + b * n) * C + x + a * n] = l);
+      pontas = acha();
+    } while (pontas.length !== 1);
+    const c = palco('<div class="letreiro"></div>').firstChild;
+    g.forEach((l, k) => {
+      const b = botao(l, () => {
+        if (b.classList.contains('pega')) return;
+        if (!pontas[0].includes(k)) return errado(null, p.z[0]);
+        b.classList.add('pega'); somTec();
+        if (++passo === 2) certo(); else $('fala').textContent = T`Agora a última letra!`;
+      });
+      if (pontas[0].includes(k)) b.dataset.alvo = '1';
+      c.append(b);
+    });
+  }
+  if (p.tipo === 'tesouro') {
+    $('rs').hidden = true;
+    const deco = { '1,1': 'casa', '3,0': 'flor', '3,4': 'casa', '4,2': 'lixeira', '0,3': 'poste', '4,4': 'padaria', '2,2': 'flor' };
+    const c = palco(`${p.bussola ? '<svg class="bussola" viewBox="0 0 90 90" fill="none" stroke="#000" stroke-width="4" stroke-linejoin="round"><circle cx="45" cy="47" r="30" fill="#fff"/><path d="M45 26L53 47H37Z" fill="#e3342f"/><path d="M45 68L53 47H37Z" fill="#fff"/><text x="45" y="15" text-anchor="middle" fill="#000" stroke="none" font-size="19">N</text></svg>' : ''}<div class="mapa pergaminho"></div>`).querySelector('.mapa');
+    for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) {
+      const aqui = y === p.ini[0] && x === p.ini[1], fim = y === p.fim[0] && x === p.fim[1];
+      const b = botao(aqui ? desenho('cachorro') : deco[y + ',' + x] && !fim ? desenho(deco[y + ',' + x]) : '', () => {
+        if (aqui) return;
+        b.innerHTML = fim ? desenho('osso') : '<b class="x">X</b>';
+        fim ? certo() : errado(null, p.z[0]);
+      });
+      b.setAttribute('aria-label', `${x + 1}, ${y + 1}`); if (fim) b.dataset.alvo = '1';
+      c.append(b);
+    }
+  }
+  if (p.tipo === 'senha') {
+    $('rs').hidden = true;
+    const c = $('palco'); if (!p.painel) c.innerHTML = '';
+    c.insertAdjacentHTML('beforeend', '<div class="cofre"><div class="visor"></div><div class="numeros"></div></div>');
+    let s = ''; const v = c.querySelector('.visor'), poeS = () => v.textContent = s.padEnd(p.senha.length, '_').split('').join(' ');
+    poeS();
+    for (const n of '1234567890') c.querySelector('.numeros').append(botao(n, () => { s += n; poeS(); somTec(); if (s.length === p.senha.length) s === p.senha ? certo() : errado(null, p.z[0]); }));
+  }
+  if (p.tipo === 'percurso') { // toque ou arraste; voltar uma casa também vale
+    $('rs').hidden = true;
+    const L = p.grade[0].length, tudo = p.grade.join(''), total = [...tudo].filter(x => x !== '#').length;
+    const c = palco(`<div class="andada" style="--c:${L}">${[...tudo].map((x, k) => `<span data-k="${k}">${x === '#' ? desenho('casa') : x === 'S' ? desenho('cachorro') : ''}</span>`).join('')}</div>`).firstChild, cel = [...c.children];
+    let trilha = [tudo.indexOf('S')];
+    const pintaT = () => { cel.forEach((e, k) => { e.classList.toggle('pisou', trilha.includes(k)); e.classList.toggle('ponta', trilha.at(-1) === k); }); $('fala').textContent = T`Faltam ${total - trilha.length} quadrados.`; };
+    const pisa = e => {
+      const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-k]'); if (preso || !el || !c.contains(el)) return;
+      const k = +el.dataset.k, u = trilha.at(-1);
+      if (k === trilha.at(-2)) { trilha.pop(); return pintaT(); }
+      const viz = Math.abs(k % L - u % L) + Math.abs(Math.floor(k / L) - Math.floor(u / L)) === 1;
+      if (!viz || tudo[k] === '#' || trilha.includes(k)) return;
+      trilha.push(k); toca([[300 + trilha.length * 25, 320 + trilha.length * 25, .05]]); pintaT();
+      if (trilha.length === total) certo();
+    };
+    let baixo = false;
+    c.onpointerdown = e => { e.preventDefault(); baixo = true; pisa(e); }; c.onpointermove = e => { if (baixo) pisa(e); };
+    c.onpointerup = c.onpointercancel = () => baixo = false;
+    $('palco').append(botao(T`Recomeçar`, () => { trilha = [trilha[0]]; pintaT(); }, 'placa')); pintaT();
+  }
+  if (p.tipo === 'jarras') {
+    $('rs').hidden = true;
+    const n = [0, 0], c = palco(`<div class="baldes">${p.jarras.map((m, k) => `<div><div class="jarra" style="--m:${m}"><i></i><b></b></div><div class="acoes"></div></div>`).join('')}</div>`), js = [...c.querySelectorAll('.jarra')];
+    const poeJ = () => { js.forEach((e, k) => { e.firstChild.style.height = n[k] / p.jarras[k] * 100 + '%'; e.lastChild.textContent = `${n[k]} / ${p.jarras[k]}`; }); if (n.includes(p.alvo)) certo(); };
+    [0, 1].forEach(k => c.querySelectorAll('.acoes')[k].append(
+      botao(T`Encher`, () => { n[k] = p.jarras[k]; somTec(); poeJ(); }, 'placa'),
+      botao(T`Passar`, () => { const o = 1 - k, q = Math.min(n[k], p.jarras[o] - n[o]); n[k] -= q; n[o] += q; somTec(); poeJ(); }, 'placa'),
+      botao(T`Esvaziar`, () => { n[k] = 0; somTec(); poeJ(); }, 'placa')));
+    poeJ();
+  }
+  if (p.tipo === 'palitos') { // números de 7 palitos; a conta é conferida de verdade
+    $('rs').hidden = true;
+    const seg = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abcdfg'].map(x => [...x].sort().join('')), pos = { a: [10, 6, 0], b: [84, 10, 1], c: [84, 54, 1], d: [10, 94, 0], e: [1, 54, 1], f: [1, 10, 1], g: [10, 50, 0] };
+    const partes = [...p.conta].map(x => /\d/.test(x) ? seg[x].split('') : x);
+    const c = palco('<div class="palitos"></div>').firstChild;
+    partes.forEach((q, n) => {
+      if (typeof q === 'string') { c.insertAdjacentHTML('beforeend', `<span>${q === '-' ? '−' : q}</span>`); return; }
+      const dg = document.createElement('div'); if (p.conta[n] === '1') dg.className = 'um';
+      q.forEach(s => {
+        const [x, y, pe] = pos[s], b = botao('', () => {
+          b.classList.add('caiu');
+          const d = seg.indexOf(q.filter(z => z !== s).join('')), txt = partes.map((r, m) => typeof r === 'string' ? r : m === n ? d : seg.indexOf(r.join(''))).join('');
+          const m = txt.match(/^(\d)([+-])(\d)=(\d)$/);
+          m && (m[2] === '+' ? +m[1] + +m[3] : m[1] - m[3]) === +m[4] ? certo() : errado(null, p.z[0]);
+        }, pe ? 'pe' : '');
+        b.style.left = x + '%'; b.style.top = y + '%'; b.setAttribute('aria-label', T`Palito`); b.dataset.s = n + s; dg.append(b);
+      });
+      c.append(dg);
+    });
+  }
+  if (p.tipo === 'travessia') {
+    $('rs').hidden = true;
+    const itens = ['gato', 'galinha', 'pao'], lado = [0, 0, 0]; let barco = 0, leva = -1;
+    const c = palco('<div class="rio"><div class="margem"></div><div class="agua"></div><div class="margem"></div></div>').firstChild;
+    const poeR = () => {
+      const [e, agua, d] = c.children; [e, agua, d].forEach(x => x.replaceChildren());
+      itens.forEach((x, k) => { const b = botao(desenho(x), () => { if (lado[k] !== barco) return; leva = leva === k ? -1 : k; somTec(); poeR(); }); b.dataset.item = x; b.setAttribute('aria-label', x); if (leva === k) b.classList.add('pega'); (lado[k] ? d : e).append(b); });
+      agua.innerHTML = `<span class="barca ${barco ? 'la' : ''}">${desenho('barco')}</span>`;
+    };
+    $('palco').append(botao(T`Atravessar`, () => {
+      if (leva >= 0) lado[leva] = 1 - lado[leva];
+      barco = 1 - barco; leva = -1; poeR(); toca([[200, 320, .2]]);
+      if (lado.every(x => x === 1)) return certo();
+      if (lado[1] !== barco) { if (lado[0] === lado[1]) return errado(null, p.z[0]); if (lado[2] === lado[1]) return errado(null, p.z[1]); }
+    }, 'placa vai'));
+    $('fala').textContent = T`Toque em quem vai no barco.`; poeR();
+  }
+  if (p.tipo === 'rota') {
+    const c = palco(`<div class="mapa curto">${p.mapa.map(l => [...l].map(x => `<span>${x === '#' ? desenho('casa') : x === 'B' ? desenho('balde') : x === 'P' ? desenho('padaria') : ''}</span>`).join('')).join('')}<b class="eu">${desenho('cachorro')}</b></div><div class="fila"><span></span></div>`), fila = c.querySelector('.fila'), eu = c.querySelector('.eu'), rota = [];
+    let indo = false; const poeF = () => fila.firstChild.innerHTML = rota.map(k => seta('^v<>'[k])).join('') || '…';
+    regra = k => { if (indo) return true; if (rota.length >= p.max) $('fala').textContent = T`Rota cheia!`; else { rota.push(k); somTec(); poeF(); } return true; };
+    fila.append(botao(T`Apagar`, () => { if (!indo) { rota.pop(); poeF(); } }, 'placa'), botao(T`VAI!`, () => {
+      if (indo) return;
+      if (!rota.length) { $('fala').textContent = T`Rota vazia!`; return; }
+      indo = true; let x = 0, y = 0, n = 0;
+      cada(() => {
+        if (preso) return;
+        if (n === rota.length) return errado(null, p.z[0]);
+        const k = rota[n++]; x += [0, 0, -1, 1][k]; y += [-1, 1, 0, 0][k];
+        const q = p.mapa[y]?.[x];
+        if (!q || q === '#') return errado(null, p.z[0]);
+        eu.style.transform = `translate(${x * 100}%,${y * 100}%)`; somTec();
+        if (q === 'B') return errado(null, p.z[1]);
+        if (q === 'P') certo();
+      }, 320);
+    }, 'placa vai'));
+    poeF();
+  }
   if (p.tipo === 'janelas') { // o gato aparece nas janelas; a vovó atrapalha
     $('rs').hidden = true;
     const c = palco(`<div class="janelas">${'<button></button>'.repeat(9)}</div>`).firstChild, js = [...c.children];
@@ -679,8 +888,8 @@ function certo(b) {
   preso = true; limpa(); somCerto();
   $('jogo').classList.remove('escuro');
   if (b && b.closest('#rs')) b.classList.add('ok');
-  $('fala').textContent = ELOGIOS[Math.floor(Math.random() * ELOGIOS.length)];
-  const r = mem.run;
+  const r = mem.run, pista = PERGUNTAS[r.i].pista;
+  $('fala').textContent = pista ? T`Nova pista: ${pista}` : ELOGIOS[Math.floor(Math.random() * ELOGIOS.length)];
   r.i++;
   mem.rec[r.modo] = Math.max(mem.rec[r.modo], r.i);
   const acabou = r.i === TOTAL;
